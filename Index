@@ -1,0 +1,941 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>도덕 게임 | 행복이란 무엇일까?</title>
+    <!-- Tailwind CSS 로드 -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts 한글 폰트 로드 -->
+    <link href="https://fonts.googleapis.com/css2?family=Gowun+Dodum&family=Nanum+Gothic:wght@400;700;800&display=swap" rel="stylesheet">
+    <!-- Font Awesome 아이콘 로드 -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <style>
+        body {
+            font-family: 'Nanum Gothic', sans-serif;
+            background: linear-gradient(135deg, #f5f7fa 0%, #e4efe9 100%);
+            touch-action: manipulation;
+        }
+        .title-font {
+            font-family: 'Gowun Dodum', sans-serif;
+        }
+        .card-drag {
+            transition: transform 0.15s ease, box-shadow 0.15s ease;
+            user-select: none;
+        }
+        .card-drag:active {
+            transform: scale(1.05) rotate(2deg);
+        }
+        /* 드롭존 호버 효과 */
+        .drop-hover {
+            transform: scale(1.03);
+            box-shadow: 0 10px 20px rgba(0,0,0,0.1);
+        }
+        /* 파티클 효과용 애니메이션 */
+        @keyframes float-up {
+            0% { transform: translateY(0) scale(1) rotate(0deg); opacity: 1; }
+            100% { transform: translateY(-100px) scale(0.5) rotate(360deg); opacity: 0; }
+        }
+        .particle {
+            position: absolute;
+            pointer-events: none;
+            animation: float-up 1s forwards ease-out;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col items-center justify-between overflow-x-hidden p-3 sm:p-6 text-gray-800">
+
+    <script>
+        /* 음향 효과 생성기 (Web Audio API 사용으로 외부 리소스 의존 제거) */
+        const playSound = (type) => {
+            try {
+                const ctx = new (window.AudioContext || window.webkitAudioContext)();
+                const osc = ctx.createOscillator();
+                const gain = ctx.createGain();
+                osc.connect(gain);
+                gain.connect(ctx.destination);
+
+                if (type === 'correct') {
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(523.25, ctx.currentTime); // C5
+                    osc.frequency.setValueAtTime(659.25, ctx.currentTime + 0.1); // E5
+                    gain.gain.setValueAtTime(0.1, ctx.currentTime);
+                    gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.3);
+                    osc.start();
+                    osc.stop(ctx.currentTime + 0.3);
+                } else if (type === 'wrong') {
+                    osc.type = 'sawtooth';
+                    osc.frequency.setValueAtTime(220, ctx.currentTime); // A3
+                    osc.frequency.setValueAtTime(147, ctx.currentTime + 0.15); // D3
+                    gain.gain.setValueAtTime(0.1, ctx.currentTime);
+                    gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.4);
+                    osc.start();
+                    osc.stop(ctx.currentTime + 0.4);
+                } else if (type === 'complete') {
+                    osc.type = 'triangle';
+                    osc.frequency.setValueAtTime(523.25, ctx.currentTime); // C5
+                    osc.frequency.setValueAtTime(659.25, ctx.currentTime + 0.1); // E5
+                    osc.frequency.setValueAtTime(783.99, ctx.currentTime + 0.2); // G5
+                    osc.frequency.setValueAtTime(1046.5, ctx.currentTime + 0.3); // C6
+                    gain.gain.setValueAtTime(0.15, ctx.currentTime);
+                    gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.6);
+                    osc.start();
+                    osc.stop(ctx.currentTime + 0.6);
+                }
+            } catch (e) {
+                console.log('AudioContext not supported or allowed yet.');
+            }
+        };
+
+        /* 행복 사례 데이터베이스 (중학교 1학년 도덕 교육과정 연계) */
+        const happinessCards = [
+            {
+                id: 1,
+                perspective: "personal",
+                content: "좋아하는 악기를 골라 연주하며 성취감과 예술적 즐거움을 느낀다.",
+                explanation: "💡 개인적 관점: 개인의 성취감, 취미 활동 등 주관적인 마음의 만족과 자아실현을 뜻해요.",
+                icon: "🎸"
+            },
+            {
+                id: 2,
+                perspective: "personal",
+                content: "충분한 수면과 균형 잡힌 규칙적인 식사를 통해 신체적 건강을 유지한다.",
+                explanation: "💡 개인적 관점: 나의 육체와 정신의 건강을 챙기고 편안함을 느끼는 기본적인 행복 조건이에요.",
+                icon: "🍎"
+            },
+            {
+                id: 3,
+                perspective: "personal",
+                content: "바쁜 시험 기간이 끝나고 조용한 방에서 독서나 휴식을 취하며 마음의 안정을 얻는다.",
+                explanation: "💡 개인적 관점: 소소한 일상 속에서 나 스스로의 심리적 평온함과 기쁨을 누리는 것입니다.",
+                icon: "📚"
+            },
+            {
+                id: 4,
+                perspective: "personal",
+                content: "평소에 가고 싶었던 아름다운 여행지를 방문하여 자연 속에서 쾌적함과 힐링을 누린다.",
+                explanation: "💡 개인적 관점: 나의 개별적인 여가 생활과 정서적인 해소, 주관적 만족에 초점이 맞춰져 있어요.",
+                icon: "✈️"
+            },
+            {
+                id: 5,
+                perspective: "social",
+                content: "아프거나 다쳤을 때 누구나 공평하게 적은 비용으로 치료받을 수 있는 공공 의료제도의 혜택을 누린다.",
+                explanation: "💡 사회적 관점: 국민들이 고통받지 않고 살 수 있도록 돕는 사회적 안전망과 제도적 기반을 말해요.",
+                icon: "🏥"
+            },
+            {
+                id: 6,
+                perspective: "social",
+                content: "밤늦게 혼자 다녀도 위협을 느끼지 않도록 CCTV가 늘려 있고 경찰 순찰이 활발한 치안이 확보된다.",
+                explanation: "💡 사회적 관점: 치안 보장 및 범죄 예방 시스템은 사회적 구성원 모두를 안전하고 행복하게 만드는 기본 토대예요.",
+                icon: "👮"
+            },
+            {
+                id: 7,
+                perspective: "social",
+                content: "학교에 장애인 친구들이 안전하게 이동할 수 있도록 경사로와 전용 엘리베이터가 설치되어 생활한다.",
+                explanation: "💡 사회적 관점: 사회적 약자를 배려하고 다 함께 편견 없이 동등하게 살아가도록 돕는 사회 시설과 규칙을 의미해요.",
+                icon: "♿"
+            },
+            {
+                id: 8,
+                perspective: "social",
+                content: "미세먼지 농도를 줄이기 위해 국가가 환경 보호 법률을 강화하여 국민들이 매일 깨끗한 공기를 마신다.",
+                explanation: "💡 사회적 관점: 깨끗한 환경과 공공의 이익을 유지하기 위해 사회적 합의와 정책이 마련되어 있는 상태입니다.",
+                icon: "🌳"
+            },
+            {
+                id: 9,
+                perspective: "ethical",
+                content: "길에 쓰러지거나 무거운 짐을 들고 계단을 오르기 힘든 어르신을 외면하지 않고 나서서 도와드린다.",
+                explanation: "💡 윤리적 관점: 타인에 대한 배려, 양심에 근거한 이타적인 행동을 통해 실현하는 정신적 가치입니다.",
+                icon: "🤝"
+            },
+            {
+                id: 10,
+                perspective: "ethical",
+                content: "친구의 실수나 흠을 발견했을 때, 놀리거나 퍼뜨리지 않고 진심 어린 위로와 비밀을 지켜준다.",
+                explanation: "💡 윤리적 관점: 도덕적 성품을 기반으로 친구 관계의 신뢰를 지키고 선을 베푸는 성숙한 자세입니다.",
+                icon: "❤️"
+            },
+            {
+                id: 11,
+                perspective: "ethical",
+                content: "길에서 주운 지갑을 다른 유혹에 빠지지 않고 경찰서나 주인에게 돌려주고 마음속 깊은 떳떳함을 느낀다.",
+                explanation: "💡 윤리적 관점: 양심에 부끄러움 없이 옳고 정직한 도덕적 의무를 행할 때 다가오는 가장 고귀한 행복입니다.",
+                icon: "👛"
+            },
+            {
+                id: 12,
+                perspective: "ethical",
+                content: "용돈 중 일부를 쪼개어 가난과 질병으로 힘들어하는 지구촌 반대편 어린이를 돕는 기부 캠페인에 참여한다.",
+                explanation: "💡 윤리적 관점: 나 혼자만의 행복을 넘어 인류애를 발휘해 공동의 선과 정의를 행할 때 느끼는 보람입니다.",
+                icon: "🌍"
+            }
+        ];
+    </script>
+
+    <script>
+        let currentCardIndex = 0;
+        let score = 0;
+        let gameActive = false;
+        let selectedAnswers = []; // 학생 풀이 기록 보관용
+        let deck = []; // 무작위로 섞인 카드 덱
+        let dragActive = false;
+        let startX = 0;
+        let startY = 0;
+        let currentTranslateX = 0;
+        let currentTranslateY = 0;
+
+        // 배열 무작위 셔플 함수
+        function shuffle(array) {
+            let currentIndex = array.length, randomIndex;
+            while (currentIndex != 0) {
+                randomIndex = Math.floor(Math.random() * currentIndex);
+                currentIndex--;
+                [array[currentIndex], array[randomIndex]] = [array[randomIndex], array[currentIndex]];
+            }
+            return array;
+        }
+    </script>
+
+    <!-- TOP NAVIGATION & MAIN CONTAINER -->
+    <header class="w-full max-w-4xl flex items-center justify-between mb-4 bg-white/80 backdrop-blur-md px-5 py-3 rounded-2xl shadow-sm border border-white/50">
+        <div class="flex items-center space-x-2">
+            <span class="text-2xl">🍀</span>
+            <h1 class="text-lg sm:text-xl font-bold text-emerald-800 title-font tracking-wide">행복이란 무엇일까? <span class="hidden sm:inline text-xs font-normal text-emerald-600 bg-emerald-50 px-2 py-1 rounded-full">중1 도덕 교육게임</span></h1>
+        </div>
+        <div class="flex items-center space-x-3">
+            <button onclick="openHelpModal()" class="text-gray-500 hover:text-emerald-700 hover:scale-105 transition-all text-sm font-semibold flex items-center space-x-1 bg-gray-100 hover:bg-emerald-50 px-3 py-1.5 rounded-full">
+                <i class="fa-solid fa-circle-question"></i>
+                <span class="hidden sm:inline">도움말</span>
+            </button>
+            <button onclick="resetGame()" class="text-emerald-600 hover:text-white border border-emerald-500 hover:bg-emerald-500 hover:scale-105 transition-all text-sm font-semibold px-3 py-1.5 rounded-full flex items-center space-x-1">
+                <i class="fa-solid fa-rotate-left"></i>
+                <span>처음부터</span>
+            </button>
+        </div>
+    </header>
+
+    <!-- MAIN GAME BOARD -->
+    <main class="w-full max-w-4xl flex-grow flex flex-col items-center justify-center relative my-2">
+        
+        <!-- SCREEN 1: INTRO & LEARNING STUDY -->
+        <section id="intro-screen" class="w-full bg-white rounded-3xl shadow-xl p-6 sm:p-10 border border-gray-100 flex flex-col justify-between transition-all duration-300">
+            <div>
+                <div class="text-center mb-6">
+                    <span class="inline-block bg-emerald-100 text-emerald-800 text-xs font-bold px-3 py-1.5 rounded-full mb-3 uppercase tracking-widest">도덕 교과 연계 게임</span>
+                    <h2 class="text-2xl sm:text-4xl font-extrabold text-gray-800 title-font mb-3 leading-tight">행복의 세 가지 얼굴 찾기 대모험!</h2>
+                    <p class="text-gray-600 text-sm sm:text-base max-w-2xl mx-auto">
+                        중학교 도덕 시간! 우리는 "진정한 행복이란 무엇인가"에 대해 배웁니다.<br>
+                        행복을 정의하는 <strong>세 가지 관점(개인적, 사회적, 윤리적)</strong>을 살펴보고 게임 속 사례들을 알맞게 분류해 보세요!
+                    </p>
+                </div>
+
+                <!-- 학습 카드 섹션 -->
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-4 my-6">
+                    <!-- 개인적 관점 -->
+                    <div class="p-5 rounded-2xl border border-rose-100 bg-rose-50/50 hover:bg-rose-50 transition-all">
+                        <div class="flex items-center space-x-2 mb-2 text-rose-700 font-bold">
+                            <span class="text-xl">🌸</span>
+                            <h4>개인적 관점</h4>
+                        </div>
+                        <p class="text-xs text-gray-600 leading-relaxed">
+                            나의 건강, 주관적 만족, 정신적 평화, 자아실현을 위해 노력하고 얻는 주관적인 즐거움과 만족감이에요.
+                        </p>
+                        <span class="inline-block mt-3 text-[10px] text-rose-600 font-semibold bg-white px-2 py-0.5 rounded-md border border-rose-100">예시: 독서, 취미, 건강</span>
+                    </div>
+
+                    <!-- 사회적 관점 -->
+                    <div class="p-5 rounded-2xl border border-sky-100 bg-sky-50/50 hover:bg-sky-50 transition-all">
+                        <div class="flex items-center space-x-2 mb-2 text-sky-700 font-bold">
+                            <span class="text-xl">🏛️</span>
+                            <h4>사회적 관점</h4>
+                        </div>
+                        <p class="text-xs text-gray-600 leading-relaxed">
+                            행복을 보장하는 사회적 여건과 조건입니다. 안전한 치안, 인권 존중, 공정한 복지 제도가 구축된 사회여야 해요.
+                        </p>
+                        <span class="inline-block mt-3 text-[10px] text-sky-600 font-semibold bg-white px-2 py-0.5 rounded-md border border-sky-100">예시: 치안, 복지, 환경규제</span>
+                    </div>
+
+                    <!-- 윤리적 관점 -->
+                    <div class="p-5 rounded-2xl border border-emerald-100 bg-emerald-50/50 hover:bg-emerald-50 transition-all">
+                        <div class="flex items-center space-x-2 mb-2 text-emerald-700 font-bold">
+                            <span class="text-xl">🌿</span>
+                            <h4>윤리적 관점</h4>
+                        </div>
+                        <p class="text-xs text-gray-600 leading-relaxed">
+                            도덕적인 의무를 다하고, 이웃을 도우며 보람을 느끼고 양심에 따라 떳떳하고 가치 있게 행동하는 행복입니다.
+                        </p>
+                        <span class="inline-block mt-3 text-[10px] text-emerald-600 font-semibold bg-white px-2 py-0.5 rounded-md border border-emerald-100">예시: 봉사, 양심 지키기, 기부</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 하단 버튼 영역 -->
+            <div class="flex flex-col sm:flex-row items-center justify-between gap-4 mt-4 pt-6 border-t border-gray-100">
+                <div class="flex items-center space-x-2 text-gray-500 text-xs sm:text-sm">
+                    <i class="fa-solid fa-gamepad text-emerald-500"></i>
+                    <span>분류할 전체 카드: <strong>12장</strong></span>
+                </div>
+                <button onclick="startGame()" class="w-full sm:w-auto bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-600 hover:to-teal-700 text-white font-extrabold text-lg px-8 py-4 rounded-2xl shadow-md hover:shadow-lg hover:scale-102 active:scale-95 transition-all flex items-center justify-center space-x-2">
+                    <span>행복 분류 모험 시작하기</span>
+                    <i class="fa-solid fa-circle-play"></i>
+                </button>
+            </div>
+        </section>
+
+        <!-- SCREEN 2: GAMEPLAY INTERACTION -->
+        <section id="game-screen" class="hidden w-full flex flex-col space-y-6">
+            
+            <!-- 상단 점수 및 게이지 표시기 -->
+            <div class="w-full bg-white rounded-2xl p-4 shadow-sm border border-gray-100 flex flex-col sm:flex-row justify-between items-center gap-3">
+                <div class="flex items-center space-x-3 w-full sm:w-auto">
+                    <div class="bg-emerald-100 text-emerald-800 text-xs font-bold px-3 py-1.5 rounded-full flex items-center space-x-1">
+                        <span class="mr-1">🔥</span> <span id="progress-text">1 / 12</span>
+                    </div>
+                    <!-- 진행 상태 바 -->
+                    <div class="flex-grow sm:w-48 bg-gray-100 rounded-full h-3 relative overflow-hidden">
+                        <div id="progress-bar" class="bg-gradient-to-r from-emerald-400 to-teal-500 h-full rounded-full transition-all duration-300" style="width: 8%"></div>
+                    </div>
+                </div>
+
+                <div class="flex items-center space-x-4">
+                    <div class="text-sm font-semibold text-gray-500">
+                        맞춘 개수: <span id="correct-count" class="text-emerald-600 font-extrabold text-base">0</span>/12
+                    </div>
+                    <div class="text-sm font-semibold text-gray-500">
+                        현재 점수: <span id="score-text" class="text-teal-600 font-extrabold text-lg">0</span>점
+                    </div>
+                </div>
+            </div>
+
+            <!-- 카드 및 드래그 보드 영역 -->
+            <div class="w-full flex flex-col lg:flex-row gap-6 items-stretch justify-center">
+                
+                <!-- 왼쪽: 세 가지 바구니 드롭존 (세로 배치) -->
+                <div class="w-full lg:w-1/3 flex flex-col gap-4">
+                    
+                    <!-- 개인적 관점 바구니 -->
+                    <div id="drop-personal" class="drop-zone border-2 border-dashed border-rose-300 bg-rose-50/20 rounded-2xl p-4 flex flex-col items-center justify-center text-center h-28 sm:h-32 transition-all cursor-pointer relative" data-perspective="personal">
+                        <span class="text-3xl mb-1 filter drop-shadow">🌸</span>
+                        <h3 class="font-extrabold text-rose-800 text-sm sm:text-base">개인적 관점 바구니</h3>
+                        <p class="text-[11px] text-rose-600/80 mt-1">나의 만족, 취미, 건강, 자아실현</p>
+                        <!-- 드롭존 배경 피드백용 오버레이 -->
+                        <div class="absolute inset-0 bg-rose-400/20 opacity-0 transition-opacity duration-150 rounded-2xl flex items-center justify-center">
+                            <span class="text-white font-extrabold">여기에 넣기!</span>
+                        </div>
+                    </div>
+
+                    <!-- 사회적 관점 바구니 -->
+                    <div id="drop-social" class="drop-zone border-2 border-dashed border-sky-300 bg-sky-50/20 rounded-2xl p-4 flex flex-col items-center justify-center text-center h-28 sm:h-32 transition-all cursor-pointer relative" data-perspective="social">
+                        <span class="text-3xl mb-1 filter drop-shadow">🏛️</span>
+                        <h3 class="font-extrabold text-sky-800 text-sm sm:text-base">사회적 관점 바구니</h3>
+                        <p class="text-[11px] text-sky-600/80 mt-1">사회 제도, 공공 혜택, 치안, 평화</p>
+                        <div class="absolute inset-0 bg-sky-400/20 opacity-0 transition-opacity duration-150 rounded-2xl flex items-center justify-center">
+                            <span class="text-white font-extrabold">여기에 넣기!</span>
+                        </div>
+                    </div>
+
+                    <!-- 윤리적 관점 바구니 -->
+                    <div id="drop-ethical" class="drop-zone border-2 border-dashed border-emerald-300 bg-emerald-50/20 rounded-2xl p-4 flex flex-col items-center justify-center text-center h-28 sm:h-32 transition-all cursor-pointer relative" data-perspective="ethical">
+                        <span class="text-3xl mb-1 filter drop-shadow">🌿</span>
+                        <h3 class="font-extrabold text-emerald-800 text-sm sm:text-base">윤리적 관점 바구니</h3>
+                        <p class="text-[11px] text-emerald-600/80 mt-1">양심, 선행, 타인을 돕는 기쁨과 보람</p>
+                        <div class="absolute inset-0 bg-emerald-400/20 opacity-0 transition-opacity duration-150 rounded-2xl flex items-center justify-center">
+                            <span class="text-white font-extrabold">여기에 넣기!</span>
+                        </div>
+                    </div>
+
+                </div>
+
+                <!-- 오른쪽: 질문 카드 및 모바일 대응 클릭 매치 패널 -->
+                <div class="w-full lg:w-2/3 flex flex-col justify-between items-center space-y-4">
+                    
+                    <!-- 행복 사례 제시 카드 -->
+                    <div class="relative w-full aspect-[4/3] max-h-[320px] flex items-center justify-center bg-gray-50/30 rounded-3xl p-2 border border-gray-100">
+                        
+                        <div id="active-card" class="card-drag absolute w-[90%] h-[90%] bg-white rounded-2xl shadow-xl border border-gray-200/80 flex flex-col justify-between p-6 sm:p-8 cursor-grab active:cursor-grabbing transform" style="transform: translate(0px, 0px);">
+                            
+                            <!-- 카드 헤더 데코레이션 -->
+                            <div class="flex justify-between items-center">
+                                <span class="bg-gray-100 px-3 py-1 text-xs text-gray-500 rounded-full font-bold">도덕적 탐구 사례</span>
+                                <span id="card-icon" class="text-3xl">🧩</span>
+                            </div>
+                            
+                            <!-- 카드 메인 텍스트 -->
+                            <div class="my-auto text-center py-2">
+                                <p id="card-content" class="text-base sm:text-xl font-bold text-gray-800 leading-relaxed break-keep">
+                                    행복 카드 내용을 불러오는 중입니다...
+                                </p>
+                            </div>
+
+                            <!-- 드래그 안내 데코 -->
+                            <div class="flex justify-center items-center text-xs text-gray-400 gap-1 mt-2">
+                                <span class="hidden sm:inline"><i class="fa-solid fa-arrows-up-down-left-right"></i> 바구니에 마우스로 끌어서 골라 넣으세요</span>
+                                <span class="sm:hidden"><i class="fa-solid fa-hand-pointer"></i> 카드를 끌거나 하단 버튼을 터치하세요</span>
+                            </div>
+
+                        </div>
+                    </div>
+
+                    <!-- 모바일 및 클릭 중심 선택기 버튼셋 (가독성과 터치 타겟 향상) -->
+                    <div class="w-full bg-white rounded-2xl p-4 shadow-sm border border-gray-100">
+                        <p class="text-center text-xs font-bold text-gray-400 mb-3"><i class="fa-solid fa-square-poll-vertical"></i> 터치로 바로 분류하기</p>
+                        <div class="grid grid-cols-3 gap-2.5">
+                            <button onclick="handleButtonChoice('personal')" class="flex flex-col items-center justify-center py-3 px-1 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-800 font-bold border border-rose-200 shadow-sm active:scale-95 transition-all">
+                                <span class="text-xl mb-0.5">🌸</span>
+                                <span class="text-xs sm:text-sm">개인적 관점</span>
+                            </button>
+                            <button onclick="handleButtonChoice('social')" class="flex flex-col items-center justify-center py-3 px-1 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-800 font-bold border border-sky-200 shadow-sm active:scale-95 transition-all">
+                                <span class="text-xl mb-0.5">🏛️</span>
+                                <span class="text-xs sm:text-sm">사회적 관점</span>
+                            </button>
+                            <button onclick="handleButtonChoice('ethical')" class="flex flex-col items-center justify-center py-3 px-1 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 font-bold border border-emerald-200 shadow-sm active:scale-95 transition-all">
+                                <span class="text-xl mb-0.5">🌿</span>
+                                <span class="text-xs sm:text-sm">윤리적 관점</span>
+                            </button>
+                        </div>
+                    </div>
+
+                </div>
+
+            </div>
+        </section>
+
+        <!-- SCREEN 3: RESULTS SUMMARY & FEEDBACK -->
+        <section id="result-screen" class="hidden w-full bg-white rounded-3xl shadow-xl p-6 sm:p-10 border border-gray-100 text-center max-w-2xl mx-auto">
+            <div class="mb-6">
+                <span id="trophy-emoji" class="text-6xl inline-block mb-3 animate-bounce">🏆</span>
+                <h2 class="text-3xl font-extrabold text-gray-800 title-font mb-2">모든 탐구를 마쳤습니다!</h2>
+                <p class="text-gray-500 text-sm">여러분은 일상과 사회, 그리고 도덕속에 감춰진 행복을 구별해 냈습니다.</p>
+            </div>
+
+            <!-- 스코어 표시대 -->
+            <div class="bg-gray-50 rounded-2xl p-6 border border-gray-100 my-6 grid grid-cols-2 gap-4">
+                <div class="border-r border-gray-200/80">
+                    <span class="text-xs text-gray-400 font-bold block mb-1">최종 스코어</span>
+                    <strong id="final-score" class="text-3xl text-emerald-600 font-extrabold">120</strong> <span class="text-gray-500 text-sm">점</span>
+                </div>
+                <div>
+                    <span class="text-xs text-gray-400 font-bold block mb-1">정확도 (맞춘 카드)</span>
+                    <strong id="final-accuracy" class="text-3xl text-teal-600 font-extrabold">12/12</strong>
+                </div>
+            </div>
+
+            <!-- 맞춤형 피드백 평가 -->
+            <div class="p-4 rounded-xl bg-emerald-50/50 text-emerald-800 text-sm mb-6 leading-relaxed text-left border border-emerald-100">
+                <p id="evaluation-text" class="break-keep">
+                    행공 수료 결과를 계산 중입니다...
+                </p>
+            </div>
+
+            <!-- 탭 전환 컨테이너 (결과 상세 / 나만의 서약서 발급) -->
+            <div class="border-t border-gray-100 pt-6">
+                <div class="flex space-x-2 mb-4 justify-center">
+                    <button id="tab-btn-review" onclick="switchResultTab('review')" class="px-4 py-2 text-sm rounded-full bg-emerald-500 text-white font-semibold">오답 노트 & 검토</button>
+                    <button id="tab-btn-certificate" onclick="switchResultTab('certificate')" class="px-4 py-2 text-sm rounded-full bg-gray-100 text-gray-600 font-semibold hover:bg-gray-200">나만의 행복 서약서 발급</button>
+                </div>
+
+                <!-- 탭 내용 1: 오답 및 상세 풀이 -->
+                <div id="tab-content-review" class="text-left max-h-60 overflow-y-auto space-y-2.5 p-2 bg-gray-50/50 rounded-xl">
+                    <!-- 자바스크립트로 동적 생성 -->
+                </div>
+
+                <!-- 탭 내용 2: 서약서 생성 패널 -->
+                <div id="tab-content-certificate" class="hidden text-center space-y-4 py-4">
+                    <p class="text-xs text-gray-500">배운 가치들을 다짐해 보세요. 멋진 디지털 수료증으로 저장할 수 있습니다.</p>
+                    <div class="flex flex-col sm:flex-row gap-3 max-w-md mx-auto items-center justify-center">
+                        <input id="pledge-name" type="text" placeholder="본인의 이름 입력" class="w-full sm:w-1/3 px-4 py-2.5 border border-gray-200 rounded-xl focus:outline-emerald-500 text-center text-sm" maxlength="5">
+                        <input id="pledge-text" type="text" placeholder="내가 생각하는 행복이란? (예: 가족과 맛있는 밥 먹기)" class="w-full sm:w-2/3 px-4 py-2.5 border border-gray-200 rounded-xl focus:outline-emerald-500 text-sm" maxlength="25">
+                    </div>
+                    <button onclick="generateCertificate()" class="bg-teal-600 hover:bg-teal-700 text-white text-sm font-bold px-5 py-2.5 rounded-xl transition-colors inline-flex items-center gap-1">
+                        <i class="fa-solid fa-stamp"></i> 서약 수료증 이미지 만들기
+                    </button>
+
+                    <!-- 수료증 미리보기/다운로드 존 -->
+                    <div id="cert-render-zone" class="hidden mt-4 bg-gradient-to-tr from-amber-50 to-amber-100/50 p-6 rounded-2xl border-4 border-double border-amber-300 max-w-lg mx-auto shadow-inner relative text-left">
+                        <div class="text-center mb-4">
+                            <span class="text-xs text-amber-800 font-bold tracking-widest block">- 제 2026-도덕-01호 -</span>
+                            <h4 class="text-2xl font-extrabold text-amber-900 title-font mt-1">행복 가치 수료 서약서</h4>
+                        </div>
+                        <div class="space-y-3 text-amber-950 text-sm">
+                            <p>성명: <strong id="cert-name" class="text-base text-gray-800 underline underline-offset-4 decoration-amber-500">홍길동</strong></p>
+                            <p class="leading-relaxed">위 학생은 중학교 도덕 행복 탐구 교과 과정인 개인적 관점, 사회적 관점, 윤리적 관점 분류 모험을 성공적으로 마쳐 아래와 같이 소중한 가치를 평생 실천할 것을 서약합니다.</p>
+                            <div class="bg-white/80 p-3 rounded-lg border border-amber-200/60 font-semibold text-center italic text-emerald-800">
+                                "나에게 행복이란 <span id="cert-definition" class="underline underline-offset-2">가족과 맛있는 밥 먹기</span>이다."
+                            </div>
+                        </div>
+                        <div class="text-center mt-6 pt-4 border-t border-amber-200 text-xs text-amber-800">
+                            2026년 도덕 수업 과정 평생 약속 <br>
+                            <strong class="text-sm mt-1 block tracking-widest text-amber-900 font-extrabold">중학교 도덕 평화 행복 위원회</strong>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 아래 하단 버튼 모음 -->
+            <div class="flex gap-3 justify-center mt-8">
+                <button onclick="resetGame()" class="bg-gray-100 hover:bg-gray-200 text-gray-700 font-bold px-6 py-3 rounded-2xl transition-all text-sm flex items-center space-x-1">
+                    <i class="fa-solid fa-rotate-left"></i>
+                    <span>다시 해보기</span>
+                </button>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- MODAL POPUP: FEEDBACK & LEARNING EXPLANATION -->
+    <div id="explanation-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 transition-all duration-300">
+        <div class="bg-white w-full max-w-md rounded-2xl shadow-2xl p-6 border border-gray-100 transform scale-95 transition-transform duration-300 flex flex-col justify-between">
+            <div class="text-center">
+                <span id="modal-title-emoji" class="text-5xl block mb-2">🎉</span>
+                <h3 id="modal-title-text" class="text-xl font-extrabold text-gray-800 title-font mb-2">정답입니다!</h3>
+                <p id="modal-card-content" class="bg-gray-50 text-gray-600 text-sm p-3.5 rounded-xl border border-gray-100 italic mb-4 leading-relaxed break-keep">
+                    "사례 텍스트 공간"
+                </p>
+                <div id="modal-explanation" class="text-gray-700 text-sm leading-relaxed text-left bg-emerald-50/40 p-4 rounded-xl border border-emerald-100 break-keep">
+                    해설 내용 공간
+                </div>
+            </div>
+            <button onclick="closeExplanationModal()" class="w-full mt-6 bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-600 hover:to-teal-700 text-white font-extrabold py-3.5 rounded-xl shadow-md active:scale-98 transition-all">
+                다음 카드로 넘어가기
+            </button>
+        </div>
+    </div>
+
+    <!-- MODAL POPUP: GENERAL HELP -->
+    <div id="help-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
+        <div class="bg-white w-full max-w-lg rounded-2xl shadow-2xl p-6 border border-gray-100">
+            <div class="flex justify-between items-center mb-4 pb-2 border-b">
+                <h3 class="text-lg font-bold text-emerald-800 flex items-center gap-1.5">
+                    <i class="fa-solid fa-circle-info"></i> 게임 방법 및 도덕 공부 팁!
+                </h3>
+                <button onclick="closeHelpModal()" class="text-gray-400 hover:text-gray-600"><i class="fa-solid fa-xmark text-lg"></i></button>
+            </div>
+            <div class="space-y-4 text-sm text-gray-600 leading-relaxed">
+                <div>
+                    <h4 class="font-bold text-gray-800 mb-1">🎮 조작법 안내</h4>
+                    <p>1. <strong>드래그 앤 드롭</strong>: 제시된 카드를 잡고 왼편에 나타나는 알맞은 관점 바구니로 마우스를 끌어다 놓거나 손가락으로 드래그합니다.</p>
+                    <p class="mt-1">2. <strong>간편 버튼 선택</strong>: 스마트폰이나 스와이프가 힘든 경우에는 하단의 세 가지 관점(개인, 사회, 윤리) 버튼을 가볍게 터치하면 카드가 매칭됩니다.</p>
+                </div>
+                <div>
+                    <h4 class="font-bold text-gray-800 mb-1">📝 배점 가이드</h4>
+                    <p>- 정답을 즉시 맞출 때마다 <strong>10점</strong>씩 누적됩니다.</p>
+                    <p>- 틀린 문제는 왜 틀렸는지 자세한 해설을 보고 바로 습득하여 다음 오답 검토 시 오답 노트를 확인할 수 있어요.</p>
+                </div>
+            </div>
+            <button onclick="closeHelpModal()" class="w-full mt-6 bg-gray-100 hover:bg-gray-200 text-gray-700 font-bold py-2.5 rounded-xl transition-all text-sm">
+                닫기
+            </button>
+        </div>
+    </div>
+
+    <!-- FOOTER -->
+    <footer class="w-full text-center text-xs text-gray-400/80 mt-6 pt-4 border-t border-gray-200/50">
+        © 2026. 중1 도덕 교과서 행복 단원 분류 실습 웹앱. 모든 코드와 데이터는 단일 소스로 완벽 작동합니다.
+    </footer>
+
+    <script>
+        /* 초기화 및 게임 시작 */
+        function startGame() {
+            document.getElementById('intro-screen').classList.add('hidden');
+            document.getElementById('game-screen').classList.remove('hidden');
+            document.getElementById('result-screen').classList.add('hidden');
+            
+            // 덱 무작위 셔플
+            deck = JSON.parse(JSON.stringify(happinessCards));
+            shuffle(deck);
+            
+            currentCardIndex = 0;
+            score = 0;
+            selectedAnswers = [];
+            gameActive = true;
+            
+            updateGameBoard();
+            initDragEvents();
+        }
+
+        /* 게임 원복 및 상태 초기화 */
+        function resetGame() {
+            gameActive = false;
+            document.getElementById('intro-screen').classList.remove('hidden');
+            document.getElementById('game-screen').classList.add('hidden');
+            document.getElementById('result-screen').classList.add('hidden');
+            document.getElementById('cert-render-zone').classList.add('hidden');
+            document.getElementById('pledge-name').value = '';
+            document.getElementById('pledge-text').value = '';
+        }
+
+        /* 현재 제시 카드 랜더링 및 진척 상태 업데이트 */
+        function updateGameBoard() {
+            if (currentCardIndex >= deck.length) {
+                endGame();
+                return;
+            }
+
+            const currentCard = deck[currentCardIndex];
+            
+            // UI 업데이트
+            document.getElementById('progress-text').innerText = `${currentCardIndex + 1} / ${deck.length}`;
+            const progressPct = ((currentCardIndex + 1) / deck.length) * 100;
+            document.getElementById('progress-bar').style.width = `${progressPct}%`;
+            
+            document.getElementById('correct-count').innerText = selectedAnswers.filter(a => a.isCorrect).length;
+            document.getElementById('score-text').innerText = score;
+
+            // 카드 리셋
+            const activeCard = document.getElementById('active-card');
+            activeCard.style.transform = 'translate(0px, 0px) rotate(0deg)';
+            activeCard.style.opacity = '1';
+            
+            document.getElementById('card-icon').innerText = currentCard.icon;
+            document.getElementById('card-content').innerText = currentCard.content;
+        }
+
+        /* 매칭 결과 검증 및 보상 피드백 제공 */
+        function evaluateChoice(chosenPerspective) {
+            if (!gameActive) return;
+
+            const currentCard = deck[currentCardIndex];
+            const isCorrect = (currentCard.perspective === chosenPerspective);
+            
+            if (isCorrect) {
+                score += 10;
+                playSound('correct');
+                createParticles(true);
+                showExplanationModal(true, currentCard);
+            } else {
+                playSound('wrong');
+                createParticles(false);
+                showExplanationModal(false, currentCard);
+            }
+
+            // 학생 선택 데이터 보관
+            selectedAnswers.push({
+                card: currentCard,
+                studentChoice: chosenPerspective,
+                isCorrect: isCorrect
+            });
+        }
+
+        /* 터치 기반 다이렉트 매치 버튼 처리 */
+        function handleButtonChoice(chosenPerspective) {
+            // 카드가 슬라이드되는 애니메이션 효과 연출
+            const activeCard = document.getElementById('active-card');
+            activeCard.style.transition = 'transform 0.25s ease, opacity 0.25s ease';
+            
+            if (chosenPerspective === 'personal') {
+                activeCard.style.transform = 'translate(-150px, -150px) rotate(-10deg)';
+            } else if (chosenPerspective === 'social') {
+                activeCard.style.transform = 'translate(-150px, 0px) rotate(-10deg)';
+            } else if (chosenPerspective === 'ethical') {
+                activeCard.style.transform = 'translate(-150px, 150px) rotate(-10deg)';
+            }
+            activeCard.style.opacity = '0';
+
+            setTimeout(() => {
+                activeCard.style.transition = 'none';
+                evaluateChoice(chosenPerspective);
+            }, 250);
+        }
+
+        /* 설명 전용 모달 오픈 */
+        function showExplanationModal(isCorrect, card) {
+            const modal = document.getElementById('explanation-modal');
+            const titleEmoji = document.getElementById('modal-title-emoji');
+            const titleText = document.getElementById('modal-title-text');
+            const textContent = document.getElementById('modal-card-content');
+            const explanation = document.getElementById('modal-explanation');
+
+            if (isCorrect) {
+                titleEmoji.innerText = "🎉";
+                titleText.innerText = "정답입니다! 훌륭해요!";
+                titleText.className = "text-xl font-extrabold text-emerald-600 title-font mb-2";
+            } else {
+                titleEmoji.innerText = "🤔";
+                titleText.innerText = "아쉽네요! 도덕 상식 한스푼!";
+                titleText.className = "text-xl font-extrabold text-rose-600 title-font mb-2";
+            }
+
+            textContent.innerText = `${card.icon} "${card.content}"`;
+            explanation.innerText = card.explanation;
+
+            modal.classList.remove('hidden');
+        }
+
+        function closeExplanationModal() {
+            document.getElementById('explanation-modal').classList.add('hidden');
+            currentCardIndex++;
+            updateGameBoard();
+        }
+
+        /* 게임 종료 및 리포트 카드 화면 그리기 */
+        function endGame() {
+            gameActive = false;
+            playSound('complete');
+            
+            document.getElementById('game-screen').classList.add('hidden');
+            document.getElementById('result-screen').classList.remove('hidden');
+
+            const correctAnswers = selectedAnswers.filter(a => a.isCorrect).length;
+            
+            document.getElementById('final-score').innerText = score;
+            document.getElementById('final-accuracy').innerText = `${correctAnswers} / ${deck.length}`;
+
+            // 평가 텍스트 매칭
+            let evaluation = "";
+            if (correctAnswers === deck.length) {
+                evaluation = "🏅 만점입니다! 당신은 진정한 행복 설계자! 개인의 만족, 정의로운 국가적 제도, 그리고 타인을 돕는 윤리적 실천까지 모든 행복의 가치를 완벽히 이해했습니다. 앞으로도 주변에 행복을 나누어 주세요!";
+                document.getElementById('trophy-emoji').innerText = "🏆";
+            } else if (correctAnswers >= 8) {
+                evaluation = "🌟 아주 우수합니다! 행복의 다양한 조건을 깊이 인지하고 있네요. 사소하고 개인적인 즐거움과 더불어 약자를 돕는 사회적 안전망 및 도덕적 의무를 적재적소에 올바르게 구별했습니다.";
+                document.getElementById('trophy-emoji').innerText = "🥇";
+            } else {
+                evaluation = "✏️ 기본 학습 완료! 세 가지 관점이 헷갈릴 수 있지만 괜찮아요. 하단 오답 노트 상세 검토 탭을 클릭하여 각 관점의 핵심 개념을 도덕 일기장 쓰듯 차근차근 점검해 보세요.";
+                document.getElementById('trophy-emoji').innerText = "📚";
+            }
+            document.getElementById('evaluation-text').innerText = evaluation;
+
+            // 결과 상세 탭 초기화 구축
+            buildResultReview();
+            switchResultTab('review');
+        }
+
+        /* 오답 상세 분석 노트 탭 빌더 */
+        function buildResultReview() {
+            const container = document.getElementById('tab-content-review');
+            container.innerHTML = '';
+
+            selectedAnswers.forEach((item, idx) => {
+                const itemDiv = document.createElement('div');
+                itemDiv.className = `p-3 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs ${item.isCorrect ? 'bg-emerald-50/50 border-emerald-100' : 'bg-rose-50/50 border-rose-100'}`;
+                
+                const checkMark = item.isCorrect 
+                    ? `<span class="text-emerald-600 font-bold"><i class="fa-solid fa-circle-check"></i> 정답</span>` 
+                    : `<span class="text-rose-600 font-bold"><i class="fa-solid fa-circle-xmark"></i> 오답</span>`;
+
+                const koreanPerspective = {
+                    'personal': '개인적 관점 🌸',
+                    'social': '사회적 관점 🏛️',
+                    'ethical': '윤리적 관점 🌿'
+                };
+
+                itemDiv.innerHTML = `
+                    <div class="space-y-1">
+                        <p class="font-bold text-gray-800">${idx+1}. ${item.card.icon} ${item.card.content}</p>
+                        <p class="text-gray-500 font-normal">${item.card.explanation}</p>
+                        <p class="text-[11px] text-gray-400">내가 고른 오지선다: <span class="font-bold underline">${koreanPerspective[item.studentChoice] || item.studentChoice}</span></p>
+                    </div>
+                    <div class="shrink-0 text-right">
+                        ${checkMark}
+                    </div>
+                `;
+                container.appendChild(itemDiv);
+            });
+        }
+
+        /* 결과 화면 내부 서약서 탭 전환 */
+        function switchResultTab(tabName) {
+            const btnReview = document.getElementById('tab-btn-review');
+            const btnCert = document.getElementById('tab-btn-certificate');
+            const contReview = document.getElementById('tab-content-review');
+            const contCert = document.getElementById('tab-content-certificate');
+
+            if (tabName === 'review') {
+                btnReview.className = "px-4 py-2 text-sm rounded-full bg-emerald-500 text-white font-semibold";
+                btnCert.className = "px-4 py-2 text-sm rounded-full bg-gray-100 text-gray-600 font-semibold hover:bg-gray-200";
+                contReview.classList.remove('hidden');
+                contCert.classList.add('hidden');
+            } else {
+                btnCert.className = "px-4 py-2 text-sm rounded-full bg-teal-600 text-white font-semibold";
+                btnReview.className = "px-4 py-2 text-sm rounded-full bg-gray-100 text-gray-600 font-semibold hover:bg-gray-200";
+                contCert.classList.remove('hidden');
+                contReview.classList.add('hidden');
+            }
+        }
+
+        /* 나만의 행복 서약서 발급 기능 */
+        function generateCertificate() {
+            const name = document.getElementById('pledge-name').value.trim() || "행복둥이";
+            const pledgeVal = document.getElementById('pledge-text').value.trim() || "주변 사람들과 미소를 나누며 건강하게 살기";
+
+            document.getElementById('cert-name').innerText = name;
+            document.getElementById('cert-definition').innerText = pledgeVal;
+
+            document.getElementById('cert-render-zone').classList.remove('hidden');
+            playSound('correct');
+        }
+
+        /* 정답 시 파티클 애니메이션 흩뿌리기 */
+        function createParticles(isCorrect) {
+            const board = document.getElementById('game-screen');
+            const colors = isCorrect ? ['#10b981', '#34d399', '#6ee7b7', '#a7f3d0'] : ['#f87171', '#fca5a5', '#ef4444'];
+            
+            for (let i = 0; i < 15; i++) {
+                const particle = document.createElement('div');
+                particle.className = 'particle text-xl';
+                particle.innerHTML = isCorrect ? '✨' : '💥';
+                particle.style.left = `${50 + (Math.random() * 40 - 20)}%`;
+                particle.style.top = `${40 + (Math.random() * 40 - 20)}%`;
+                particle.style.color = colors[Math.floor(Math.random() * colors.length)];
+                particle.style.fontSize = `${Math.random() * 15 + 15}px`;
+                particle.style.animationDelay = `${Math.random() * 0.2}s`;
+                board.appendChild(particle);
+                
+                setTimeout(() => {
+                    particle.remove();
+                }, 1100);
+            }
+        }
+
+        /* 전역 안내 도움말 모달 핸들러 */
+        function openHelpModal() {
+            document.getElementById('help-modal').classList.remove('hidden');
+        }
+        function closeHelpModal() {
+            document.getElementById('help-modal').classList.add('hidden');
+        }
+    </script>
+
+    <script>
+        /* 드래그 앤 드롭 마우스 & 터치 이벤트 통합 리스너 바인딩 */
+        function initDragEvents() {
+            const card = document.getElementById('active-card');
+            const dropZones = document.querySelectorAll('.drop-zone');
+
+            // 이벤트 변수 초기화
+            dragActive = false;
+            startX = 0;
+            startY = 0;
+            currentTranslateX = 0;
+            currentTranslateY = 0;
+
+            // 마우스 다운
+            card.addEventListener('mousedown', (e) => {
+                if (!gameActive) return;
+                dragActive = true;
+                startX = e.clientX;
+                startY = e.clientY;
+                card.style.transition = 'none';
+            });
+
+            // 터치 스타트
+            card.addEventListener('touchstart', (e) => {
+                if (!gameActive) return;
+                dragActive = true;
+                startX = e.touches[0].clientX;
+                startY = e.touches[0].clientY;
+                card.style.transition = 'none';
+            }, { passive: true });
+
+            // 마우스 이동 & 터치 이동 통합 핸들링
+            const handleMove = (clientX, clientY) => {
+                if (!dragActive) return;
+
+                currentTranslateX = clientX - startX;
+                currentTranslateY = clientY - startY;
+
+                // 시각적으로 위치 업데이트 및 살짝 회전
+                const rotation = currentTranslateX * 0.05;
+                card.style.transform = `translate(${currentTranslateX}px, ${currentTranslateY}px) rotate(${rotation}deg)`;
+
+                // 특정 드롭존에 호버되고 있는지 임계치 기반 감지
+                checkDropZonesHover();
+            };
+
+            window.addEventListener('mousemove', (e) => {
+                if (dragActive) handleMove(e.clientX, e.clientY);
+            });
+
+            window.addEventListener('touchmove', (e) => {
+                if (dragActive) {
+                    // 모바일 화면 스크롤 방지
+                    if (e.cancelable) e.preventDefault();
+                    handleMove(e.touches[0].clientX, e.touches[0].clientY);
+                }
+            }, { passive: false });
+
+            // 드래그 종료 & 바구니 투하 검증
+            const handleRelease = () => {
+                if (!dragActive) return;
+                dragActive = false;
+                card.style.transition = 'transform 0.25s ease, opacity 0.2s ease';
+
+                // 가장 가까운 드롭 영역 체크
+                const targetZone = findIntersectingDropZone();
+
+                if (targetZone) {
+                    const chosenPerspective = targetZone.getAttribute('data-perspective');
+                    
+                    // 서서히 페이드아웃 되면서 안으로 쏙 들어가는 느낌
+                    card.style.transform = `translate(${currentTranslateX * 1.3}px, ${currentTranslateY * 1.3}px) scale(0.6)`;
+                    card.style.opacity = '0';
+                    
+                    // 호버 스타일 전체 리셋
+                    dropZones.forEach(zone => zone.classList.remove('drop-hover'));
+
+                    setTimeout(() => {
+                        evaluateChoice(chosenPerspective);
+                    }, 250);
+                } else {
+                    // 드롭 실패 시 제자리로 복귀
+                    card.style.transform = 'translate(0px, 0px) rotate(0deg)';
+                    dropZones.forEach(zone => zone.classList.remove('drop-hover'));
+                }
+            };
+
+            window.addEventListener('mouseup', handleRelease);
+            window.addEventListener('touchend', handleRelease);
+        }
+
+        /* 카드가 드롭 영역 바구니 내부 혹은 위로 접촉했는지 수학적 충돌 연산 */
+        function checkDropZonesHover() {
+            const card = document.getElementById('active-card');
+            const cardRect = card.getBoundingClientRect();
+            const dropZones = document.querySelectorAll('.drop-zone');
+
+            dropZones.forEach(zone => {
+                const zoneRect = zone.getBoundingClientRect();
+                
+                // 간단한 AABB 충돌 충격 감지
+                const isOverlapping = !(cardRect.right < zoneRect.left || 
+                                       cardRect.left > zoneRect.right || 
+                                       cardRect.bottom < zoneRect.top || 
+                                       cardRect.top > zoneRect.bottom);
+
+                if (isOverlapping) {
+                    zone.classList.add('drop-hover');
+                } else {
+                    zone.classList.remove('drop-hover');
+                }
+            });
+        }
+
+        /* 가장 유력하게 매칭되고 있는 활성화 바구니 노드 반환 */
+        function findIntersectingDropZone() {
+            const card = document.getElementById('active-card');
+            const cardRect = card.getBoundingClientRect();
+            const dropZones = document.querySelectorAll('.drop-zone');
+            let matchedZone = null;
+
+            dropZones.forEach(zone => {
+                const zoneRect = zone.getBoundingClientRect();
+                
+                const isOverlapping = !(cardRect.right < zoneRect.left || 
+                                       cardRect.left > zoneRect.right || 
+                                       cardRect.bottom < zoneRect.top || 
+                                       cardRect.top > zoneRect.bottom);
+
+                if (isOverlapping) {
+                    matchedZone = zone;
+                }
+            });
+
+            return matchedZone;
+        }
+    </script>
+</body>
+</html>
